@@ -34,14 +34,14 @@ def get_teachers():
     return []
 
 def verify_teacher(credentials: HTTPBasicCredentials = Depends(security)):
-    """Verify teacher credentials"""
+    """Verify teacher credentials and return their admin status"""
     teachers = get_teachers()
     hashed_password = hashlib.sha256(credentials.password.encode()).hexdigest()
     
     for teacher in teachers:
         if (teacher["username"] == credentials.username and 
             teacher["password"] == hashed_password):
-            return True
+            return {"authenticated": True, "is_admin": teacher.get("is_admin", False)}
     
     raise HTTPException(
         status_code=401,
@@ -49,9 +49,134 @@ def verify_teacher(credentials: HTTPBasicCredentials = Depends(security)):
         headers={"WWW-Authenticate": "Basic"},
     )
 
-def get_current_teacher(authenticated: bool = Depends(verify_teacher)):
-    """Get current authenticated teacher"""
-    return authenticated
+def get_current_teacher(auth_info: dict = Depends(verify_teacher)):
+    """Get current authenticated teacher's information"""
+    return auth_info
+
+def verify_admin(auth_info: dict = Depends(get_current_teacher)):
+    """Verify that the current user is an admin"""
+    if not auth_info.get("is_admin", False):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required"
+        )
+    return auth_info
+
+@app.post("/teachers", dependencies=[Depends(verify_admin)])
+async def add_teacher(teacher: dict):
+    """Add a new teacher (admin only)"""
+    if not teacher.get("username") or not teacher.get("password"):
+        raise HTTPException(
+            status_code=400,
+            detail="Username and password are required"
+        )
+    
+    teachers = get_teachers()
+    # Check if username already exists
+    if any(t["username"] == teacher["username"] for t in teachers):
+        raise HTTPException(
+            status_code=400,
+            detail="Username already exists"
+        )
+    
+    # Hash the password
+    teacher["password"] = hashlib.sha256(teacher["password"].encode()).hexdigest()
+    teacher["is_admin"] = teacher.get("is_admin", False)
+    
+    teachers.append(teacher)
+    
+    # Save to file
+    teachers_file = os.path.join(current_dir, "data", "teachers.json")
+    with open(teachers_file, "w") as f:
+        json.dump({"teachers": teachers}, f, indent=2)
+    
+    return {"message": "Teacher added successfully"}
+
+@app.delete("/teachers/{username}", dependencies=[Depends(verify_admin)])
+async def remove_teacher(username: str):
+    """Remove a teacher (admin only)"""
+    teachers = get_teachers()
+    original_count = len(teachers)
+    teachers = [t for t in teachers if t["username"] != username]
+    
+    if len(teachers) == original_count:
+        raise HTTPException(
+            status_code=404,
+            detail="Teacher not found"
+        )
+    
+    # Save to file
+    teachers_file = os.path.join(current_dir, "data", "teachers.json")
+    with open(teachers_file, "w") as f:
+        json.dump({"teachers": teachers}, f, indent=2)
+    
+    return {"message": "Teacher removed successfully"}
+
+@app.get("/teachers", dependencies=[Depends(verify_admin)])
+async def list_teachers():
+    """List all teachers (admin only)"""
+    teachers = get_teachers()
+    # Remove password hashes from response
+    return {"teachers": [{"username": t["username"], "is_admin": t.get("is_admin", False)} 
+                        for t in teachers]}
+
+@app.post("/activities", dependencies=[Depends(verify_admin)])
+async def create_activity(activity: dict):
+    """Create a new activity (admin only)"""
+    if not activity.get("name") or not all(k in activity for k in ["description", "schedule", "max_participants"]):
+        raise HTTPException(
+            status_code=400,
+            detail="Activity must include name, description, schedule, and max_participants"
+        )
+    
+    if activity["name"] in activities:
+        raise HTTPException(
+            status_code=400,
+            detail="Activity already exists"
+        )
+    
+    # Initialize empty participants list
+    activity_data = {
+        "description": activity["description"],
+        "schedule": activity["schedule"],
+        "max_participants": activity["max_participants"],
+        "participants": []
+    }
+    
+    activities[activity["name"]] = activity_data
+    return {"message": "Activity created successfully"}
+
+@app.delete("/activities/{activity_name}", dependencies=[Depends(verify_admin)])
+async def delete_activity(activity_name: str):
+    """Delete an activity (admin only)"""
+    if activity_name not in activities:
+        raise HTTPException(
+            status_code=404,
+            detail="Activity not found"
+        )
+    
+    del activities[activity_name]
+    return {"message": "Activity deleted successfully"}
+
+@app.put("/activities/{activity_name}", dependencies=[Depends(verify_admin)])
+async def update_activity(activity_name: str, activity: dict):
+    """Update an activity (admin only)"""
+    if activity_name not in activities:
+        raise HTTPException(
+            status_code=404,
+            detail="Activity not found"
+        )
+    
+    # Update only provided fields
+    current_activity = activities[activity_name]
+    if "description" in activity:
+        current_activity["description"] = activity["description"]
+    if "schedule" in activity:
+        current_activity["schedule"] = activity["schedule"]
+    if "max_participants" in activity:
+        current_activity["max_participants"] = activity["max_participants"]
+    
+    return {"message": "Activity updated successfully"}
 
 # In-memory activity database
 activities = {

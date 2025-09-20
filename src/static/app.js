@@ -10,6 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const cancelLoginBtn = document.getElementById("cancel-login");
 
   let authCredentials = null;
+  let isAdmin = false;
 
   // Authentication event listeners
   loginBtn.addEventListener("click", () => loginDialog.showModal());
@@ -17,11 +18,181 @@ document.addEventListener("DOMContentLoaded", () => {
   loginForm.addEventListener("submit", handleLogin);
   logoutBtn.addEventListener("click", handleLogout);
 
+  // Admin panel elements
+  const adminPanel = document.createElement("div");
+  adminPanel.id = "admin-panel";
+  adminPanel.className = "admin-panel hidden";
+  adminPanel.innerHTML = `
+    <div class="admin-section">
+      <h2>Teacher Management</h2>
+      <form id="add-teacher-form">
+        <input type="text" id="new-teacher-username" placeholder="Username" required>
+        <input type="password" id="new-teacher-password" placeholder="Password" required>
+        <label>
+          <input type="checkbox" id="new-teacher-is-admin">
+          Is Admin
+        </label>
+        <button type="submit">Add Teacher</button>
+      </form>
+      <div id="teachers-list"></div>
+    </div>
+    <div class="admin-section">
+      <h2>Activity Management</h2>
+      <form id="add-activity-form">
+        <input type="text" id="new-activity-name" placeholder="Activity Name" required>
+        <input type="text" id="new-activity-description" placeholder="Description" required>
+        <input type="text" id="new-activity-schedule" placeholder="Schedule" required>
+        <input type="number" id="new-activity-max-participants" placeholder="Max Participants" required>
+        <button type="submit">Add Activity</button>
+      </form>
+      <div id="admin-activities-list"></div>
+    </div>
+  `;
+  document.body.appendChild(adminPanel);
+
+  // Setup admin panel functionality
+  const addTeacherForm = document.getElementById("add-teacher-form");
+  const addActivityForm = document.getElementById("add-activity-form");
+  const teachersList = document.getElementById("teachers-list");
+  const adminActivitiesList = document.getElementById("admin-activities-list");
+
+  function setupAdminPanel(teachers) {
+    // Render teachers list
+    teachersList.innerHTML = `
+      <h3>Current Teachers</h3>
+      <ul>
+        ${teachers.map(teacher => `
+          <li>
+            ${teacher.username} ${teacher.is_admin ? '(Admin)' : ''}
+            <button class="delete-teacher" data-username="${teacher.username}">Remove</button>
+          </li>
+        `).join('')}
+      </ul>
+    `;
+
+    // Add event listeners for teacher management
+    addTeacherForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("new-teacher-username").value;
+      const password = document.getElementById("new-teacher-password").value;
+      const isAdmin = document.getElementById("new-teacher-is-admin").checked;
+
+      try {
+        const response = await fetch("/teachers", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Basic ${authCredentials}`
+          },
+          body: JSON.stringify({ username, password, is_admin: isAdmin })
+        });
+
+        if (response.ok) {
+          messageDiv.textContent = "Teacher added successfully";
+          messageDiv.className = "success";
+          messageDiv.classList.remove("hidden");
+          // Refresh teachers list
+          const teachersResponse = await fetch("/teachers", {
+            headers: { "Authorization": `Basic ${authCredentials}` }
+          });
+          const data = await teachersResponse.json();
+          setupAdminPanel(data.teachers);
+          addTeacherForm.reset();
+        } else {
+          messageDiv.textContent = "Failed to add teacher";
+          messageDiv.className = "error";
+          messageDiv.classList.remove("hidden");
+        }
+      } catch (error) {
+        console.error("Error adding teacher:", error);
+        messageDiv.textContent = "Error adding teacher";
+        messageDiv.className = "error";
+        messageDiv.classList.remove("hidden");
+      }
+    });
+
+    // Add event listeners for removing teachers
+    teachersList.addEventListener("click", async (e) => {
+      if (e.target.classList.contains("delete-teacher")) {
+        const username = e.target.dataset.username;
+        try {
+          const response = await fetch(`/teachers/${username}`, {
+            method: "DELETE",
+            headers: { "Authorization": `Basic ${authCredentials}` }
+          });
+
+          if (response.ok) {
+            messageDiv.textContent = "Teacher removed successfully";
+            messageDiv.className = "success";
+            messageDiv.classList.remove("hidden");
+            // Refresh teachers list
+            const teachersResponse = await fetch("/teachers", {
+              headers: { "Authorization": `Basic ${authCredentials}` }
+            });
+            const data = await teachersResponse.json();
+            setupAdminPanel(data.teachers);
+          } else {
+            messageDiv.textContent = "Failed to remove teacher";
+            messageDiv.className = "error";
+            messageDiv.classList.remove("hidden");
+          }
+        } catch (error) {
+          console.error("Error removing teacher:", error);
+          messageDiv.textContent = "Error removing teacher";
+          messageDiv.className = "error";
+          messageDiv.classList.remove("hidden");
+        }
+      }
+    });
+
+    // Add event listener for activity management
+    addActivityForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const activity = {
+        name: document.getElementById("new-activity-name").value,
+        description: document.getElementById("new-activity-description").value,
+        schedule: document.getElementById("new-activity-schedule").value,
+        max_participants: parseInt(document.getElementById("new-activity-max-participants").value)
+      };
+
+      try {
+        const response = await fetch("/activities", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Basic ${authCredentials}`
+          },
+          body: JSON.stringify(activity)
+        });
+
+        if (response.ok) {
+          messageDiv.textContent = "Activity added successfully";
+          messageDiv.className = "success";
+          messageDiv.classList.remove("hidden");
+          // Refresh activities
+          fetchActivities();
+          addActivityForm.reset();
+        } else {
+          messageDiv.textContent = "Failed to add activity";
+          messageDiv.className = "error";
+          messageDiv.classList.remove("hidden");
+        }
+      } catch (error) {
+        console.error("Error adding activity:", error);
+        messageDiv.textContent = "Error adding activity";
+        messageDiv.className = "error";
+        messageDiv.classList.remove("hidden");
+      }
+    });
+  }
+
   function handleLogout() {
     authCredentials = null;
+    isAdmin = false;
     loginBtn.classList.remove("hidden");
     logoutBtn.classList.add("hidden");
     signupForm.classList.add("hidden"); // Hide signup form for non-teachers
+    adminPanel.classList.add("hidden"); // Hide admin panel
     document
       .querySelectorAll(".activity-controls")
       .forEach((el) => el.classList.add("hidden")); // Hide activity controls
@@ -38,25 +209,57 @@ document.addEventListener("DOMContentLoaded", () => {
 
     try {
       // Try to make an authenticated request to test credentials
-      const response = await fetch("/activities", {
+      const response = await fetch("/teachers", {
         headers: {
           Authorization: `Basic ${credentials}`,
         },
       });
 
       if (response.ok) {
+        // We can access /teachers endpoint, which means we're an admin
+        const data = await response.json();
         authCredentials = credentials;
+        isAdmin = true;
         loginBtn.classList.add("hidden");
         logoutBtn.classList.remove("hidden");
         signupForm.classList.remove("hidden"); // Show signup form for teachers
         document
           .querySelectorAll(".activity-controls")
           .forEach((el) => el.classList.remove("hidden")); // Show activity controls
+        adminPanel.classList.remove("hidden"); // Show admin panel
+        setupAdminPanel(data.teachers); // Initialize admin panel with teacher data
         loginDialog.close();
-        messageDiv.textContent = "Logged in successfully";
+        messageDiv.textContent = "Logged in successfully as admin";
         messageDiv.className = "success";
         messageDiv.classList.remove("hidden");
         loginForm.reset();
+      } else if (response.status === 403) {
+        // Not an admin, try regular teacher login
+        const activitiesResponse = await fetch("/activities", {
+          headers: {
+            Authorization: `Basic ${credentials}`,
+          },
+        });
+
+        if (activitiesResponse.ok) {
+          authCredentials = credentials;
+          isAdmin = false;
+          loginBtn.classList.add("hidden");
+          logoutBtn.classList.remove("hidden");
+          signupForm.classList.remove("hidden"); // Show signup form for teachers
+          document
+            .querySelectorAll(".activity-controls")
+            .forEach((el) => el.classList.remove("hidden")); // Show activity controls
+          loginDialog.close();
+          messageDiv.textContent = "Logged in successfully as teacher";
+          messageDiv.className = "success";
+          messageDiv.classList.remove("hidden");
+          loginForm.reset();
+        } else {
+          messageDiv.textContent = "Invalid credentials";
+          messageDiv.className = "error";
+          messageDiv.classList.remove("hidden");
+        }
       } else {
         messageDiv.textContent = "Invalid credentials";
         messageDiv.className = "error";
