@@ -5,11 +5,17 @@ A super simple FastAPI application that allows students to view and sign up
 for extracurricular activities at Mergington High School.
 """
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends, Cookie, Response
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, JSONResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 import os
+import json
+import hashlib
 from pathlib import Path
+from typing import Optional
+
+security = HTTPBasic()
 
 app = FastAPI(title="Mergington High School API",
               description="API for viewing and signing up for extracurricular activities")
@@ -18,6 +24,34 @@ app = FastAPI(title="Mergington High School API",
 current_dir = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=os.path.join(Path(__file__).parent,
           "static")), name="static")
+
+def get_teachers():
+    """Load teacher credentials from JSON file"""
+    teachers_file = os.path.join(current_dir, "data", "teachers.json")
+    if os.path.exists(teachers_file):
+        with open(teachers_file, "r") as f:
+            return json.load(f)["teachers"]
+    return []
+
+def verify_teacher(credentials: HTTPBasicCredentials = Depends(security)):
+    """Verify teacher credentials"""
+    teachers = get_teachers()
+    hashed_password = hashlib.sha256(credentials.password.encode()).hexdigest()
+    
+    for teacher in teachers:
+        if (teacher["username"] == credentials.username and 
+            teacher["password"] == hashed_password):
+            return True
+    
+    raise HTTPException(
+        status_code=401,
+        detail="Invalid credentials",
+        headers={"WWW-Authenticate": "Basic"},
+    )
+
+def get_current_teacher(authenticated: bool = Depends(verify_teacher)):
+    """Get current authenticated teacher"""
+    return authenticated
 
 # In-memory activity database
 activities = {
@@ -89,8 +123,12 @@ def get_activities():
 
 
 @app.post("/activities/{activity_name}/signup")
-def signup_for_activity(activity_name: str, email: str):
-    """Sign up a student for an activity"""
+def signup_for_activity(
+    activity_name: str, 
+    email: str,
+    authenticated: bool = Depends(verify_teacher)
+):
+    """Sign up a student for an activity. Requires teacher authentication."""
     # Validate activity exists
     if activity_name not in activities:
         raise HTTPException(status_code=404, detail="Activity not found")
@@ -111,8 +149,12 @@ def signup_for_activity(activity_name: str, email: str):
 
 
 @app.delete("/activities/{activity_name}/unregister")
-def unregister_from_activity(activity_name: str, email: str):
-    """Unregister a student from an activity"""
+def unregister_from_activity(
+    activity_name: str, 
+    email: str,
+    authenticated: bool = Depends(verify_teacher)
+):
+    """Unregister a student from an activity. Requires teacher authentication."""
     # Validate activity exists
     if activity_name not in activities:
         raise HTTPException(status_code=404, detail="Activity not found")
