@@ -21,6 +21,10 @@ document.addEventListener("DOMContentLoaded", () => {
     authCredentials = null;
     loginBtn.classList.remove("hidden");
     logoutBtn.classList.add("hidden");
+    signupForm.classList.add("hidden"); // Hide signup form for non-teachers
+    document
+      .querySelectorAll(".activity-controls")
+      .forEach((el) => el.classList.add("hidden")); // Hide activity controls
     messageDiv.textContent = "Logged out successfully";
     messageDiv.className = "success";
     messageDiv.classList.remove("hidden");
@@ -44,6 +48,10 @@ document.addEventListener("DOMContentLoaded", () => {
         authCredentials = credentials;
         loginBtn.classList.add("hidden");
         logoutBtn.classList.remove("hidden");
+        signupForm.classList.remove("hidden"); // Show signup form for teachers
+        document
+          .querySelectorAll(".activity-controls")
+          .forEach((el) => el.classList.remove("hidden")); // Show activity controls
         loginDialog.close();
         messageDiv.textContent = "Logged in successfully";
         messageDiv.className = "success";
