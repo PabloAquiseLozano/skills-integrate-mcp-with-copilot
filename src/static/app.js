@@ -61,12 +61,18 @@ document.addEventListener("DOMContentLoaded", () => {
     teachersList.innerHTML = `
       <h3>Current Teachers</h3>
       <ul>
-        ${teachers.map(teacher => `
+        ${teachers
+          .map(
+            (teacher) => `
           <li>
-            ${teacher.username} ${teacher.is_admin ? '(Admin)' : ''}
-            <button class="delete-teacher" data-username="${teacher.username}">Remove</button>
+            ${teacher.username} ${teacher.is_admin ? "(Admin)" : ""}
+            <button class="delete-teacher" data-username="${
+              teacher.username
+            }">Remove</button>
           </li>
-        `).join('')}
+        `
+          )
+          .join("")}
       </ul>
     `;
 
@@ -82,9 +88,9 @@ document.addEventListener("DOMContentLoaded", () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Authorization": `Basic ${authCredentials}`
+            Authorization: `Basic ${authCredentials}`,
           },
-          body: JSON.stringify({ username, password, is_admin: isAdmin })
+          body: JSON.stringify({ username, password, is_admin: isAdmin }),
         });
 
         if (response.ok) {
@@ -93,7 +99,7 @@ document.addEventListener("DOMContentLoaded", () => {
           messageDiv.classList.remove("hidden");
           // Refresh teachers list
           const teachersResponse = await fetch("/teachers", {
-            headers: { "Authorization": `Basic ${authCredentials}` }
+            headers: { Authorization: `Basic ${authCredentials}` },
           });
           const data = await teachersResponse.json();
           setupAdminPanel(data.teachers);
@@ -118,7 +124,7 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
           const response = await fetch(`/teachers/${username}`, {
             method: "DELETE",
-            headers: { "Authorization": `Basic ${authCredentials}` }
+            headers: { Authorization: `Basic ${authCredentials}` },
           });
 
           if (response.ok) {
@@ -127,7 +133,7 @@ document.addEventListener("DOMContentLoaded", () => {
             messageDiv.classList.remove("hidden");
             // Refresh teachers list
             const teachersResponse = await fetch("/teachers", {
-              headers: { "Authorization": `Basic ${authCredentials}` }
+              headers: { Authorization: `Basic ${authCredentials}` },
             });
             const data = await teachersResponse.json();
             setupAdminPanel(data.teachers);
@@ -152,7 +158,9 @@ document.addEventListener("DOMContentLoaded", () => {
         name: document.getElementById("new-activity-name").value,
         description: document.getElementById("new-activity-description").value,
         schedule: document.getElementById("new-activity-schedule").value,
-        max_participants: parseInt(document.getElementById("new-activity-max-participants").value)
+        max_participants: parseInt(
+          document.getElementById("new-activity-max-participants").value
+        ),
       };
 
       try {
@@ -160,9 +168,9 @@ document.addEventListener("DOMContentLoaded", () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Authorization": `Basic ${authCredentials}`
+            Authorization: `Basic ${authCredentials}`,
           },
-          body: JSON.stringify(activity)
+          body: JSON.stringify(activity),
         });
 
         if (response.ok) {
